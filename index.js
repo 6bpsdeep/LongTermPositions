@@ -1,0 +1,336 @@
+require('dotenv').config();
+const express = require('express');
+const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+app.use(express.json());
+
+// Security configuration
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const SUBSCRIBERS_FILE = process.env.SUBSCRIBERS_FILE || path.join(__dirname, 'data', 'subscribers.json');
+const SUBSCRIPTION_PASSWORD = process.env.SUBSCRIPTION_PASSWORD || 'default_password';
+
+// Add at the top with other constants
+const processedUpdates = new Set();
+const UPDATE_EXPIRY = 60000; // 1 minute
+
+// Initialize subscribers file if it doesn't exist
+if (!fs.existsSync(path.dirname(SUBSCRIBERS_FILE))) {
+  fs.mkdirSync(path.dirname(SUBSCRIBERS_FILE), { recursive: true });
+}
+if (!fs.existsSync(SUBSCRIBERS_FILE)) {
+  fs.writeFileSync(SUBSCRIBERS_FILE, JSON.stringify([]));
+}
+
+// Function to read subscribers
+function getSubscribers() {
+  const data = fs.readFileSync(SUBSCRIBERS_FILE, 'utf8');
+  const subscribers = JSON.parse(data);
+  console.log('[Subscribers] Current subscribers:', subscribers);
+  return subscribers;
+}
+
+// Function to save subscribers
+function saveSubscribers(subscribers) {
+  fs.writeFileSync(SUBSCRIBERS_FILE, JSON.stringify(subscribers, null, 2));
+  console.log('[Subscribers] Updated subscribers list:', subscribers);
+}
+
+// Function to escape special characters for MarkdownV2
+function escapeMarkdown(text) {
+  return text.replace(/[_*[\]()~`>#+\-=|{}.!]/g, '\\$&');
+}
+
+// Function to send message to a specific chat
+async function sendTelegramMessage(chatId, message) {
+  try {
+    console.log(`[Send Message] Attempting to send message to ${chatId}:`, message);
+    const response = await axios.post(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      chat_id: chatId,
+      text: message,
+      parse_mode: 'MarkdownV2'
+    });
+    console.log(`[Send Message] Successfully sent message to ${chatId}`);
+    return response.data;
+  } catch (error) {
+    console.error(`[Send Message] Error sending message to ${chatId}:`, error.response?.data || error.message);
+    // Try sending without Markdown if Markdown fails
+    try {
+      const response = await axios.post(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        chat_id: chatId,
+        text: message.replace(/\\/g, ''),
+        parse_mode: 'HTML'
+      });
+      console.log(`[Send Message] Successfully sent message to ${chatId} without Markdown`);
+      return response.data;
+    } catch (retryError) {
+      console.error(`[Send Message] Error sending message without Markdown to ${chatId}:`, retryError.response?.data || retryError.message);
+      throw retryError;
+    }
+  }
+}
+
+// Add this before any routes
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`, {
+    ip: req.ip,
+    userAgent: req.headers['user-agent'],
+    body: req.body
+  });
+  next();
+});
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({ 
+    status: 'ok', 
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime()
+  });
+});
+
+// Root endpoint
+app.get('/', (req, res) => {
+  res.json({
+    service: 'GCC Trade Alert Bot',
+    status: 'running',
+    version: '1.0.0',
+    endpoints: {
+      root: '/',
+      health: '/health',
+      test: '/test',
+      webhook: '/webhook'
+    },
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Test endpoint
+app.get('/test', (req, res) => {
+  res.json({
+    message: 'Test endpoint is working',
+    chatIds: getSubscribers(),
+    botToken: TELEGRAM_BOT_TOKEN ? 'Configured' : 'Not configured',
+    serverTime: new Date().toISOString()
+  });
+});
+
+// Add this function after other utility functions
+function isDuplicateUpdate(updateId) {
+  if (!updateId) return false;
+  
+  const now = Date.now();
+  // Clean up old entries
+  for (const [id, timestamp] of processedUpdates.entries()) {
+    if (now - timestamp > UPDATE_EXPIRY) {
+      processedUpdates.delete(id);
+    }
+  }
+  
+  if (processedUpdates.has(updateId)) {
+    return true;
+  }
+  
+  processedUpdates.add(updateId);
+  return false;
+}
+
+// Telegram command endpoint
+app.post('/command', async (req, res) => {
+  console.log('[Command] Received command:', JSON.stringify(req.body, null, 2));
+  
+  try {
+    const update = req.body;
+    
+    // Check for duplicate request
+    if (isDuplicateUpdate(update.update_id)) {
+      console.log('[Command] Duplicate request detected, ignoring');
+      return res.status(200).send('Duplicate request ignored');
+    }
+
+    if (!update.message || !update.message.text) {
+      console.log('[Command] Not a command message, ignoring');
+      return res.status(200).send('OK');
+    }
+
+    const chatId = update.message.chat.id;
+    const command = update.message.text.toLowerCase();
+    const from = update.message.from;
+    
+    console.log(`[Command] Processing command: ${command}`);
+    console.log(`[Command] From user:`, JSON.stringify(from, null, 2));
+    console.log(`[Command] Chat ID: ${chatId}`);
+
+    // Only process actual commands
+    if (!command.startsWith('/')) {
+      console.log('[Command] Not a command, ignoring');
+      return res.status(200).send('OK');
+    }
+
+    if (command === '/start') {
+      const welcomeMessage = 'Welcome to the GCC Trade Alert Bot\\! 🎯\n\n' +
+        'Use these commands to manage your alerts:\n\n' +
+        '📥 /subscribe \\<password\\> \\- Start receiving alerts\n' +
+        '📤 /unsubscribe \\- Stop receiving alerts\n' +
+        '👥 /subscribers \\- List all subscribers \\(admin only\\)\n' +
+        '❓ /help \\- Show this help message';
+      
+      await sendTelegramMessage(chatId, welcomeMessage);
+    }
+    else if (command === '/subscribers') {
+      const subscribers = getSubscribers();
+      if (!subscribers || subscribers.length === 0) {
+        await sendTelegramMessage(chatId, 'No subscribers yet\\.');
+      } else {
+        let message = '📊 *Current Subscribers:*\n\n';
+        subscribers.forEach((subId, index) => {
+          message += `${index + 1}\\. Chat ID: \`${subId}\`\n`;
+        });
+        message += `\nTotal subscribers: ${subscribers.length}`;
+        await sendTelegramMessage(chatId, message);
+      }
+    }
+    else if (command.startsWith('/subscribe')) {
+      const password = command.split(' ')[1];
+      if (!password) {
+        await sendTelegramMessage(chatId, 'Please provide a password\\. Usage: /subscribe \\<password\\>');
+        return res.status(200).send('OK');
+      }
+      
+      if (password.toLowerCase() === SUBSCRIPTION_PASSWORD.toLowerCase()) {
+        const subscribers = getSubscribers();
+        if (!subscribers.includes(chatId)) {
+          subscribers.push(chatId);
+          saveSubscribers(subscribers);
+          await sendTelegramMessage(chatId, '✅ Successfully subscribed to alerts\\!');
+        } else {
+          await sendTelegramMessage(chatId, 'You are already subscribed to alerts\\.');
+        }
+      } else {
+        await sendTelegramMessage(chatId, '❌ Invalid password\\. Please try again\\.');
+      }
+    }
+    else if (command === '/unsubscribe') {
+      const subscribers = getSubscribers();
+      const updatedSubscribers = subscribers.filter(id => id !== chatId);
+      saveSubscribers(updatedSubscribers);
+      await sendTelegramMessage(chatId, 'You have been unsubscribed from alerts\\.');
+    }
+    else if (command === '/help') {
+      const helpMessage = 'GCC Trade Alert Bot Help:\n\n' +
+        'This bot provides real\\-time GCC trading signals and alerts\\.\n\n' +
+        'Commands:\n' +
+        '/start \\- Start the bot\n' +
+        '/subscribe \\<password\\> \\- Subscribe to alerts\n' +
+        '/unsubscribe \\- Unsubscribe from alerts\n' +
+        '/help \\- Show this help message';
+      
+      await sendTelegramMessage(chatId, helpMessage);
+    }
+    
+    return res.status(200).send('OK');
+  } catch (err) {
+    console.error('[Command] Error:', err);
+    res.status(500).json({
+      error: 'Failed to process command',
+      details: err.response?.data || err.message
+    });
+  }
+});
+
+// Update webhook endpoint to handle GCC trade alerts
+app.post('/webhook', async (req, res) => {
+  console.log('[Webhook] Received webhook data:', JSON.stringify(req.body, null, 2));
+  
+  try {
+    const update = req.body;
+    
+    // Check for duplicate request
+    if (isDuplicateUpdate(update.update_id)) {
+      console.log('[Webhook] Duplicate request detected, ignoring');
+      return res.status(200).send('Duplicate request ignored');
+    }
+
+    // Handle GCC trade alerts
+    const subscribers = getSubscribers();
+    if (subscribers.length === 0) {
+      console.log('[Webhook] No subscribers to send alert to');
+      return res.status(200).send('OK');
+    }
+
+    // Format the alert message
+    const alertMessage = formatAlertMessage(update);
+    
+    // Send to all subscribers
+    for (const chatId of subscribers) {
+      try {
+        await sendTelegramMessage(chatId, alertMessage);
+      } catch (error) {
+        console.error(`[Webhook] Error sending alert to ${chatId}:`, error);
+      }
+    }
+    
+    return res.status(200).send('OK');
+  } catch (err) {
+    console.error('[Webhook] Error:', err);
+    res.status(500).json({
+      error: 'Failed to process webhook',
+      details: err.response?.data || err.message
+    });
+  }
+});
+
+// Function to format GCC trade alert message
+function formatAlertMessage(alert) {
+  try {
+    let message = '🚨 *GCC Trade Alert* 🚨\n\n';
+    
+    // Add symbol if available
+    if (alert.symbol) {
+      message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
+    }
+    
+    // Add exchange if available
+    if (alert.exchange) {
+      message += `Exchange: \`${escapeMarkdown(alert.exchange)}\`\n`;
+    }
+    
+    // Add trade type if available
+    if (alert.tradeType) {
+      message += `Trade Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
+    }
+    
+    // Add entry price if available
+    if (alert.entryPrice) {
+      message += `Entry Price: \`${escapeMarkdown(alert.entryPrice.toString())}\`\n`;
+    }
+    
+    // Add stop loss if available
+    if (alert.stopLoss) {
+      message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss.toString())}\`\n`;
+    }
+    
+    // Add take profit if available
+    if (alert.takeProfit) {
+      message += `Take Profit: \`${escapeMarkdown(alert.takeProfit.toString())}\`\n`;
+    }
+    
+    // Add any additional message
+    if (alert.message) {
+      message += `\n${escapeMarkdown(alert.message)}`;
+    }
+    
+    return message;
+  } catch (error) {
+    console.error('[Format Alert] Error formatting alert message:', error);
+    return '🚨 *GCC Trade Alert*\n\n' + escapeMarkdown(JSON.stringify(alert));
+  }
+}
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+  console.log(`Test the server at http://localhost:${PORT}/test`);
+}); 
