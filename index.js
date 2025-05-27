@@ -257,15 +257,15 @@ app.post('/webhook', async (req, res) => {
 function formatAlertMessage(alert) {
   try {
     let message = '';
-    
+
     // Handle US Stocks alerts
-    if (alert.trade) {
-      if (alert.trade.startsWith('EXIT_')) {
+    if (alert.type === 'entry' || alert.type === 'exit') {
+      if (alert.type === 'exit') {
         // Exit message
         message = '🔴 *Trade Exit Alert* 🔴\n\n';
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
-        message += `Type: \`${escapeMarkdown(alert.trade.replace('EXIT_', ''))}\`\n`;
-        message += `Exit Price: \`${escapeMarkdown(alert.price)}\`\n`;
+        message += `Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
+        message += `Exit Price: \`${escapeMarkdown(alert.exitPrice)}\`\n`;
         if (alert.time) {
           message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
         }
@@ -273,54 +273,71 @@ function formatAlertMessage(alert) {
         // Entry message
         message = '🟢 *New Trade Alert* 🟢\n\n';
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
-        message += `Type: \`${escapeMarkdown(alert.trade)}\`\n`;
-        message += `Entry Price: \`${escapeMarkdown(alert.price)}\`\n`;
-        
+        message += `Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
+        message += `Entry Price: \`${escapeMarkdown(alert.entryPrice)}\`\n`;
         if (alert.stopLoss) {
-          message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss)} ${escapeMarkdown(alert.unit || '')}\`\n`;
+          message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss)}\`\n`;
         }
-        
         if (alert.takeProfit) {
-          message += `Take Profit: \`${escapeMarkdown(alert.takeProfit)} ${escapeMarkdown(alert.unit || '')}\`\n`;
+          message += `Take Profit: \`${escapeMarkdown(alert.takeProfit)}\`\n`;
         }
-        
+        if (alert.time) {
+          message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
+        }
+      }
+    }
+    // Handle GCC trade alerts
+    else if (alert.type === 'gcc_trade_alert') {
+      if (alert.action && alert.action.startsWith('EXIT_')) {
+        // Exit message
+        message = '🔴 *GCC Trade Exit* 🔴\n\n';
+        message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
+        message += `Type: \`${escapeMarkdown(alert.action.replace('EXIT_', '').toUpperCase())}\`\n`;
+        message += `Exit Price: \`${escapeMarkdown(alert.entry)}\`\n`;
+        if (alert.time) {
+          message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
+        }
+      } else {
+        // Entry message
+        message = '🟢 *New GCC Trade* 🟢\n\n';
+        message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
+        message += `Type: \`${escapeMarkdown(alert.action.toUpperCase())}\`\n`;
+        message += `Entry Price: \`${escapeMarkdown(alert.entry)}\`\n`;
+        if (alert.stop_loss) {
+          message += `Stop Loss: \`${escapeMarkdown(alert.stop_loss)}\`\n`;
+        }
+        if (alert.take_profit) {
+          message += `Take Profit: \`${escapeMarkdown(alert.take_profit)}\`\n`;
+        }
         if (alert.time) {
           message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
         }
       }
     } else {
-      // Handle other types of alerts (GCC format)
-      message = '🚨 *GCC Trade Alert* 🚨\n\n';
-      
+      // Handle other types of alerts
+      message = '🚨 *Trade Alert* 🚨\n\n';
       if (alert.symbol) {
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
       }
-      
       if (alert.exchange) {
         message += `Exchange: \`${escapeMarkdown(alert.exchange)}\`\n`;
       }
-      
       if (alert.tradeType) {
         message += `Trade Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
       }
-      
       if (alert.entryPrice) {
         message += `Entry Price: \`${escapeMarkdown(alert.entryPrice.toString())}\`\n`;
       }
-      
       if (alert.stopLoss) {
         message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss.toString())}\`\n`;
       }
-      
       if (alert.takeProfit) {
         message += `Take Profit: \`${escapeMarkdown(alert.takeProfit.toString())}\`\n`;
       }
-      
       if (alert.message) {
         message += `\n${escapeMarkdown(alert.message)}`;
       }
     }
-    
     return message;
   } catch (error) {
     console.error('[Format Alert] Error formatting alert message:', error);
