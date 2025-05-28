@@ -231,8 +231,19 @@ app.post('/webhook', async (req, res) => {
       return res.status(200).send('OK');
     }
 
+    // Parse the alert data if it's a string
+    let alertData = update;
+    if (typeof update === 'string') {
+      try {
+        alertData = JSON.parse(update);
+      } catch (error) {
+        console.error('[Webhook] Error parsing alert data:', error);
+        return res.status(400).send('Invalid alert format');
+      }
+    }
+
     // Format the alert message
-    const alertMessage = formatAlertMessage(update);
+    const alertMessage = formatAlertMessage(alertData);
     
     // Send to all subscribers
     for (const chatId of subscribers) {
