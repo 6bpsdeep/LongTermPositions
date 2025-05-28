@@ -242,6 +242,15 @@ app.post('/webhook', async (req, res) => {
       }
     }
 
+    // NEW: If alertData has a 'message' field that is a JSON string, parse it
+    if (alertData && typeof alertData.message === 'string' && alertData.message.trim().startsWith('{')) {
+      try {
+        alertData = JSON.parse(alertData.message);
+      } catch (error) {
+        // If parsing fails, just continue with the original alertData
+      }
+    }
+
     // Format the alert message
     const alertMessage = formatAlertMessage(alertData);
     
