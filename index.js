@@ -5,6 +5,17 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+app.use(express.text({ type: '*/*' }));
+app.use((req, res, next) => {
+  if (typeof req.body === 'string' && req.body.trim().startsWith('{')) {
+    try {
+      req.body = JSON.parse(req.body);
+    } catch (e) {
+      // leave as string if not valid JSON
+    }
+  }
+  next();
+});
 app.use(express.json());
 
 // Security configuration
