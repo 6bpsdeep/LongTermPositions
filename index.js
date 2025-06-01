@@ -294,6 +294,8 @@ function formatAlertMessage(alert) {
       if (alert.type === 'exit') {
         // Exit message
         message = '🔴 *Trade Exit Alert* 🔴\n\n';
+        message += `Company: \`${escapeMarkdown(alert.companyName)}\`\n`;
+        message += `Market: \`${escapeMarkdown(alert.market)}\`\n`;
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
         message += `Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
         message += `Exit Price: \`${escapeMarkdown(alert.exitPrice)}\`\n`;
@@ -303,6 +305,8 @@ function formatAlertMessage(alert) {
       } else {
         // Entry message
         message = '🟢 *New Trade Alert* 🟢\n\n';
+        message += `Company: \`${escapeMarkdown(alert.companyName)}\`\n`;
+        message += `Market: \`${escapeMarkdown(alert.market)}\`\n`;
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
         message += `Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
         message += `Entry Price: \`${escapeMarkdown(alert.entryPrice)}\`\n`;
@@ -322,6 +326,8 @@ function formatAlertMessage(alert) {
       if (alert.action && alert.action.startsWith('EXIT_')) {
         // Exit message
         message = '🔴 *GCC Trade Exit* 🔴\n\n';
+        message += `Company: \`${escapeMarkdown(alert.companyName)}\`\n`;
+        message += `Market: \`${escapeMarkdown(alert.market)}\`\n`;
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
         message += `Type: \`${escapeMarkdown(alert.action.replace('EXIT_', '').toUpperCase())}\`\n`;
         message += `Exit Price: \`${escapeMarkdown(alert.entry)}\`\n`;
@@ -331,6 +337,8 @@ function formatAlertMessage(alert) {
       } else {
         // Entry message
         message = '🟢 *New GCC Trade* 🟢\n\n';
+        message += `Company: \`${escapeMarkdown(alert.companyName)}\`\n`;
+        message += `Market: \`${escapeMarkdown(alert.market)}\`\n`;
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
         message += `Type: \`${escapeMarkdown(alert.action.toUpperCase())}\`\n`;
         message += `Entry Price: \`${escapeMarkdown(alert.entry)}\`\n`;
@@ -347,6 +355,12 @@ function formatAlertMessage(alert) {
     } else {
       // Handle other types of alerts
       message = '🚨 *Trade Alert* 🚨\n\n';
+      if (alert.companyName) {
+        message += `Company: \`${escapeMarkdown(alert.companyName)}\`\n`;
+      }
+      if (alert.market) {
+        message += `Market: \`${escapeMarkdown(alert.market)}\`\n`;
+      }
       if (alert.symbol) {
         message += `Symbol: \`${escapeMarkdown(alert.symbol)}\`\n`;
       }
