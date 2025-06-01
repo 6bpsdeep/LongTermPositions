@@ -311,10 +311,10 @@ function formatAlertMessage(alert) {
         message += `Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
         message += `Entry Price: \`${escapeMarkdown(alert.entryPrice)}\`\n`;
         if (alert.stopLoss) {
-          message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss)}\`\n`;
+          message += `Stop Loss: \`${escapeMarkdown(Number(alert.stopLoss).toFixed(2))}\`\n`;
         }
         if (alert.takeProfit) {
-          message += `Take Profit: \`${escapeMarkdown(alert.takeProfit)}\`\n`;
+          message += `Take Profit: \`${escapeMarkdown(Number(alert.takeProfit).toFixed(2))}\`\n`;
         }
         if (alert.time) {
           message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
@@ -343,10 +343,10 @@ function formatAlertMessage(alert) {
         message += `Type: \`${escapeMarkdown(alert.action.toUpperCase())}\`\n`;
         message += `Entry Price: \`${escapeMarkdown(alert.entry)}\`\n`;
         if (alert.stop_loss) {
-          message += `Stop Loss: \`${escapeMarkdown(alert.stop_loss)}\`\n`;
+          message += `Stop Loss: \`${escapeMarkdown(Number(alert.stop_loss).toFixed(2))}\`\n`;
         }
         if (alert.take_profit) {
-          message += `Take Profit: \`${escapeMarkdown(alert.take_profit)}\`\n`;
+          message += `Take Profit: \`${escapeMarkdown(Number(alert.take_profit).toFixed(2))}\`\n`;
         }
         if (alert.time) {
           message += `Time: \`${escapeMarkdown(alert.time)}\`\n`;
@@ -371,13 +371,13 @@ function formatAlertMessage(alert) {
         message += `Trade Type: \`${escapeMarkdown(alert.tradeType)}\`\n`;
       }
       if (alert.entryPrice) {
-        message += `Entry Price: \`${escapeMarkdown(alert.entryPrice.toString())}\`\n`;
+        message += `Entry Price: \`${escapeMarkdown(Number(alert.entryPrice).toFixed(2))}\`\n`;
       }
       if (alert.stopLoss) {
-        message += `Stop Loss: \`${escapeMarkdown(alert.stopLoss.toString())}\`\n`;
+        message += `Stop Loss: \`${escapeMarkdown(Number(alert.stopLoss).toFixed(2))}\`\n`;
       }
       if (alert.takeProfit) {
-        message += `Take Profit: \`${escapeMarkdown(alert.takeProfit.toString())}\`\n`;
+        message += `Take Profit: \`${escapeMarkdown(Number(alert.takeProfit).toFixed(2))}\`\n`;
       }
       if (alert.message) {
         message += `\n${escapeMarkdown(alert.message)}`;
