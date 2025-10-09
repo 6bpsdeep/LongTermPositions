@@ -245,11 +245,18 @@ app.post('/webhook', async (req, res) => {
     // Parse the alert data if it's a string
     let alertData = update;
     if (typeof update === 'string') {
-      try {
-        alertData = JSON.parse(update);
-      } catch (error) {
-        console.error('[Webhook] Error parsing alert data:', error);
-        return res.status(400).send('Invalid alert format');
+      // Check if it's a Saty ATR alert (starts with "Trade: 🟢" or "Trade: 🔴")
+      if (update.includes('Trade: 🟢') || update.includes('Trade: 🔴')) {
+        // This is a Saty ATR alert, wrap it in a message field
+        alertData = { message: update };
+      } else {
+        // Try to parse as JSON
+        try {
+          alertData = JSON.parse(update);
+        } catch (error) {
+          console.error('[Webhook] Error parsing alert data:', error);
+          return res.status(400).send('Invalid alert format');
+        }
       }
     }
 
