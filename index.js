@@ -289,6 +289,44 @@ function formatAlertMessage(alert) {
   try {
     let message = '';
 
+    // Handle Saty ATR Signals alerts (new format)
+    if (alert.message && typeof alert.message === 'string') {
+      const alertText = alert.message;
+      if (alertText.includes('Trade: 🟢 Long') || alertText.includes('Trade: 🔴 Short')) {
+        // Parse the Saty ATR alert format
+        const lines = alertText.split('\n');
+        const tradeLine = lines[0];
+        const isLong = tradeLine.includes('🟢 Long');
+        
+        message = isLong ? '🟢 *Saty ATR Long Signal* 🟢\n\n' : '🔴 *Saty ATR Short Signal* 🔴\n\n';
+        
+        // Extract data from the alert message
+        for (const line of lines) {
+          if (line.includes('Ticker:')) {
+            const ticker = line.split('Ticker: ')[1];
+            message += `Symbol: \`${escapeMarkdown(ticker)}\`\n`;
+          } else if (line.includes('Company Name:')) {
+            const company = line.split('Company Name: ')[1];
+            message += `Company: \`${escapeMarkdown(company)}\`\n`;
+          } else if (line.includes('Trade Price:')) {
+            const price = line.split('Trade Price: ')[1];
+            message += `Entry Price: \`${escapeMarkdown(price)}\`\n`;
+          } else if (line.includes('Take Profit 1:')) {
+            const tp1 = line.split('Take Profit 1: ')[1];
+            message += `Take Profit 1: \`${escapeMarkdown(tp1)}\`\n`;
+          } else if (line.includes('Take Profit 2:')) {
+            const tp2 = line.split('Take Profit 2: ')[1];
+            message += `Take Profit 2: \`${escapeMarkdown(tp2)}\`\n`;
+          } else if (line.includes('Stop Loss:')) {
+            const sl = line.split('Stop Loss: ')[1];
+            message += `Stop Loss: \`${escapeMarkdown(sl)}\`\n`;
+          }
+        }
+        
+        return message;
+      }
+    }
+
     // Handle US Stocks alerts
     if (alert.type === 'entry' || alert.type === 'exit') {
       if (alert.type === 'exit') {
